@@ -97,3 +97,206 @@ specification) and `data/cumulative.csv`.
   students).
 
 ---
+
+### P-02 - Exploratory data analysis, step by step
+
+- **Author:** Nils Demougeot
+- **Date:** 2026-11-30
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Module / decision at stake:** EDA (`notebooks/01_data_exploration.ipynb`):
+  which columns become features, leakage checks, missing values, outliers
+
+The EDA was not asked in one prompt. We split it into small steps and checked
+each answer before going to the next one (prompts translated from French).
+
+**Step 1 - plan**
+
+```
+Read the week 2 instructions in instructions/ and list what we have to deliver.
+I want to learn, not just copy: tell me which parts I should do myself first and
+where the AI can help.
+```
+
+**Step 2 - load and inspect (done by hand, AI only answered questions)**
+
+```
+How do I start notebook 01? Is the dataset already loaded?
+How do I get the % of missing values per column, sorted?
+```
+
+The AI pointed out a mistake in my own plot: I plotted proportions (0 to 1) with
+an axis labelled "%".
+
+**Step 3 - data dictionary**
+
+```
+Here is the NASA page "Data columns in Kepler Objects of Interest Table".
+Make a table of the 50 columns of our CSV only: meaning, unit, role, and a
+"Keep?" column left as "?" until the EDA is done. Simple English, no AI phrasing.
+```
+
+**Step 4 - check my own findings**
+
+```
+Here are my remarks on the missing values (koi_teq_err1/2 empty, kepler_name
+mostly empty, koi_time0bk_err2 an outlier?). Is this useful? What did I miss
+before the correlations?
+```
+
+The AI corrected my outlier guess (errors in days, err2 = -err1) and listed what
+was missing: class counts, rows missing together, missingness by class,
+duplicates, KOIs sharing a star.
+
+**Step 5 - full EDA with evidence**
+
+```
+Implement the EDA in notebook 01, in separate sections. Every claim must come
+with numbers or a plot. For each section: findings, then a decision for the
+model inputs. Keep the dictionary with "?" at the top and add a simpler
+decision table at the end.
+```
+
+Constraints we gave or checked in this step:
+
+- Leakage boundaries: identifiers, `kepler_name`, `koi_pdisposition` and
+  `koi_score` never used as inputs; the leakage is shown with numbers, not only
+  taken from the documentation. Any new feature must not use the labels of
+  other rows (`n_koi_on_star` only counts KOIs per star).
+- Assumptions checked: skewness (log scale), Spearman instead of Pearson
+  because the columns are far from normal, whether values are missing at random
+  (they are not: confirmed planets almost never have gaps), class imbalance
+  (macro-F1 instead of accuracy).
+- No value computed in the EDA (medians, scaling) is reused by the models: all
+  transforms are fitted later inside the Pipeline.
+
+**Step 6 - simplify and question the result**
+
+```
+Simplify the code (plain pandas, simpler plots) without losing information.
+Why do we keep the outliers? What are the flags and why are they linked to the
+false positives? Should the EDA have been done on the train set only?
+```
+
+**What we kept and why:**
+
+- Decisions we own and can defend: keep the outliers (95 to 99% of the extreme
+  values are false positives), drop `koi_insol` (same information as
+  `koi_teq`), `koi_time0bk` (observation date) and `koi_tce_delivname`
+  (catalogue history), add `n_koi_on_star`.
+- The last question exposed a real limit: the analyses that look at the target
+  were run on the whole dataset, test rows included. It is written as a limit
+  in the notebook and kept as an open point.
+- Errors caught during this work: A-02 (AI_AUDIT.md), plus a wrong sentence
+  about the overlap of missing rows, found during the review in P-03.
+
+---
+
+### P-03 - Preprocessing, split and baselines
+
+- **Author:** Nils Demougeot
+- **Date:** 2026-11-30
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Module / decision at stake:** `src/preprocessing.py` (split and pipeline),
+  `notebooks/02_preprocessing_baseline.ipynb`, metric and hyperparameter choice
+
+**How we used the AI.** The AI helped us on this step: it wrote the code of
+the split, the pipeline and the baselines from our instructions. We set the
+rules it had to follow, checked the results, asked for corrections where
+something was wrong, and took the decisions listed below.
+
+**Step 1 - the request and the rules we set**
+
+```
+Implement the preprocessing we decided in the EDA, then the stratified split,
+the pipeline and the two baselines. Reusable code in src/, the steps and
+explanations in notebook 02. Keep the code simple.
+```
+
+Rules (from the course and from our EDA):
+
+- 70/15/15 split, stratified on the target, fixed seed. The test set is created
+  but not used before the final evaluation.
+- Imputation, log transform and scaling only inside a scikit-learn `Pipeline`,
+  so they are fitted on the training data (and again on each training fold
+  during CV).
+- Macro-F1, balanced accuracy and confusion matrix. No accuracy alone: 52.5% of
+  the rows are false positives.
+- `C` and `class_weight` of the logistic regression chosen by 5-fold CV on the
+  training set, not on the validation set.
+
+**Step 2 - the review we asked for**
+
+```
+Re-read notebooks 01 and 02 objectively: does it answer the question, did we
+miss anything, is anything wrong? Check that they run without Python errors.
+```
+
+**What came out of it and what we decided:**
+
+- The review found three problems: a false sentence in the EDA about which rows
+  are missing together, the lost data dictionary (A-02), and a check announced
+  in the EDA but never done (folds grouped by star). The check was added: 0.649
+  with folds grouped by star against 0.647 with normal folds, so we kept the
+  plain stratified split.
+- The missing-value indicator crashed silently during CV (A-01).
+- We chose to leave the "EDA on the whole dataset" issue open for now and to
+  come back to it (see P-02).
+- Results: logistic regression 0.627 macro-F1 on validation (0.833 with the
+  flags), majority class 0.230.
+
+---
+
+### P-04 - AutoML v0.1, risks and state of the art
+
+- **Author:** Nils Demougeot
+- **Date:** 2026-11-30
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Module / decision at stake:** `src/models.py`, `notebooks/03_models_experiments.ipynb`,
+  model selection, hyperparameter search, choice of reference papers
+
+**How we used the AI.** The AI helped us write the AutoML code and the risks
+section, and helped us summarize the papers of the state of the art. We chose
+what the AutoML search had to cover, required that every number of the state of
+the art come from the paper itself, and decided how to read the results.
+
+**Step 1 - AutoML**
+
+```
+Implement AutoML v0.1: several standard models tested automatically with a
+hyperparameter search (RandomizedSearchCV, 5-fold CV), same split and pipeline
+as notebook 02. Keep it simple.
+```
+
+Rules for this step:
+
+- Same metric as the baselines (macro-F1).
+- The preprocessing choices (missing-value indicators, number of features kept)
+  are part of the searched pipeline, so they are refitted inside each fold.
+- Settings chosen on the training folds only; validation only to check them;
+  test set not used.
+- Show the train/CV gap of each model to spot overfitting.
+
+**Step 2 - risks**
+
+```
+Add a short section on risks, failure modes and the plan for the next weeks,
+based on what we actually observed.
+```
+
+**What we checked / kept:**
+
+- CV and validation give the same ranking: gradient boosting (CV 0.730,
+  validation 0.720), then random forest, SVM, tree, KNN, logistic regression.
+  That is +0.09 of macro-F1 over the baseline on validation, still to confirm
+  on the test set.
+- KNN scores 1.0 on its training set only because of `weights="distance"`
+  (each point is its own neighbour), so this number says nothing.
+- Gradient boosting and random forest are closer than the variation between
+  folds: we do not say one is better yet.
+- No model removed any feature: the filter selection does not help.
+- Papers: we only kept numbers read in the papers themselves. Kept: Marín Díaz
+  (2025), same 3 classes, macro-F1 0.69 (CANDIDATE F1 0.51); Kopparapu et al.
+  (2026), binary task without candidates, F1 0.90; Sturrock et al. (2019), binary
+  task with the flags, F1 0.984 on training metrics.
+
+---

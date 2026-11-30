@@ -1,0 +1,7 @@
+model,cv_macro_f1,cv_std,train_macro_f1,fit_time_s,macro_f1,balanced_accuracy,train_cv_gap
+hist_gradient_boosting,0.73,0.011,0.863,3.557,0.72,0.723,0.133
+random_forest,0.723,0.008,0.889,14.829,0.699,0.711,0.166
+svm_rbf,0.703,0.015,0.741,2.122,0.69,0.709,0.038
+decision_tree,0.679,0.013,0.737,0.192,0.677,0.681,0.058
+knn,0.671,0.013,1.0,0.085,0.653,0.663,0.329
+logreg,0.655,0.013,0.656,0.285,0.639,0.666,0.001
