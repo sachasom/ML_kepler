@@ -223,3 +223,119 @@ KOIs per star (it counts rows of the catalogue, like `src/data.py`).
   the training set only) and all model scores stay the same.
 
 ---
+
+### A-05 - Scores reported without uncertainty, and a "noise threshold" instead of a test
+
+- **Author:** Sacha Sommier
+- **Date:** 2026-11-30
+- **Related prompt:** P-03 (code of `scores()`); conclusions reused in P-04
+- **File / version:** `src/evaluation.py`, `scores()` (commit `f456f78`), used
+  in notebooks 02 and 03; texts of notebook 02 (section 9) and notebook 03
+  (sections 3 and 8). Fix not committed yet.
+
+**What the AI produced:**
+
+```python
+def scores(model, X, y):
+    """Macro-F1 and balanced accuracy of a fitted model on (X, y)."""
+    pred = model.predict(X)
+    return {
+        "macro_f1": round(f1_score(y, pred, average="macro", zero_division=0), 3),
+        "balanced_accuracy": round(float(balanced_accuracy_score(y, pred)), 3),
+    }
+```
+
+and, to decide whether two scores differ, a fixed rule written in the
+notebooks:
+
+> "Differences of 0.01 to 0.02 between two models are within the noise (the
+> scores vary by about 0.01 between CV folds)." (notebook 02)
+>
+> "A gap below 0.02 between two models should not be read as a real
+> difference." (notebook 03, risks)
+
+**Why it is wrong (root cause):**
+
+1. Every validation score was a single number, with no interval. The project
+   brief explicitly requires reporting uncertainty / confidence intervals, and
+   our main claim ("+0.09 over the baseline, above the +0.05 goal") was based
+   on one draw of 1,435 rows.
+2. The "noise" was measured with the wrong quantity. The standard deviation
+   between CV folds (about 0.01) describes how the score moves when the
+   *training rows* change. The uncertainty of a validation score comes from
+   the *evaluated rows*, and the bootstrap shows it is larger: about +/-0.025
+   for a single score (e.g. baseline 0.627 [0.601, 0.652]).
+3. A fixed threshold is not a test, and here it is wrong in both directions.
+   For one score the noise is larger than 0.02. But two models scored on the
+   same rows share most of that noise, so their *difference* is known much
+   more precisely than each score. Comparing two separate intervals (or a
+   threshold) ignores this pairing. With the AI's rule, gradient boosting vs
+   random forest (gap 0.022, intervals that overlap) would have been called
+   "noise", while the paired test shows the gap is positive on 99.35% of the
+   draws.
+
+The AI computed what was asked (macro-F1 and balanced accuracy) but not the
+statistical question behind every comparison we make ("is this gap larger
+than chance?"), and it filled that gap with a rule of thumb that sounded
+reasonable.
+
+**Fix:** the evaluation module now gives a 95% bootstrap interval for each
+score, and a paired bootstrap for the difference between two models (fix
+written with Claude Code, then reviewed and checked as described below):
+
+```python
+def scores(model, X, y, n_boot=N_BOOT, seed=config.RANDOM_STATE):
+    # point value + 95% percentile interval over 2,000 draws of the rows
+    # (keys macro_f1_low / macro_f1_high, balanced_accuracy_low / _high);
+    # n_boot=0 on the training set, where an interval means nothing
+    ...
+
+def compare(model_a, X_a, model_b, X_b, y, n_boot=N_BOOT, seed=config.RANDOM_STATE):
+    # same draws for both models -> interval of macro-F1(b) - macro-F1(a)
+    # and share of draws where b does not beat a
+    ...
+```
+
+Design choices we checked: the model is never refitted (the interval only
+covers the evaluated rows; the training variability is the CV std); fixed
+seed, so the intervals are reproducible; `labels=config.CLASSES` in the F1 so
+a class absent from a draw counts as 0 instead of being dropped. Notebook 03
+gets a new section 4b with the paired comparisons, and the texts with the
+"0.02 threshold" were replaced.
+
+**Verification:**
+
+- Unit checks: a model compared with itself gives a difference of exactly 0;
+  `n_boot=0` returns the same point values as before.
+- Coverage by simulation: a classifier with a known macro-F1 (0.798 on a
+  population of 200,000 rows), 200 independent validation sets of 1,435 rows:
+  the 95% interval contains the true value 187 times out of 200 (93.5%,
+  expected 95% +/- 1.5%).
+- Notebooks 02 and 03 re-executed end to end without errors. All point scores
+  are identical to the committed version (checked column by column on the 3
+  metric CSV files); only the interval columns are new.
+- Results on the validation set (2,000 paired draws, `results/metrics/03_paired_bootstrap.csv`):
+
+| Comparison (B minus A) | Gap | 95% interval | B not better |
+|---|---|---|---|
+| gradient boosting - baseline | +0.094 | [0.068, 0.118] | 0.00% |
+| random forest - baseline | +0.072 | [0.047, 0.096] | 0.00% |
+| gradient boosting - random forest | +0.022 | [0.004, 0.039] | 0.65% |
+| gradient boosting - SVM | +0.030 | [0.010, 0.051] | 0.15% |
+
+What changed in our conclusions:
+
+- The +0.05 goal is now supported, not only reached: even the lower bound of
+  the gain (+0.068) is above it. Still to be confirmed on the test set.
+- Gradient boosting vs random forest: the AI's rule said "noise", P-04 said
+  "we do not say one is better yet". The paired test gives a positive gap,
+  but it is at the limit after a Bonferroni correction for the 4 comparisons
+  (0.0065 vs 0.025 / 4 = 0.006), and in CV the gap is only 0.007. We conclude
+  that gradient boosting is not worse and probably slightly better, and we
+  keep both models for week 3.
+
+Remaining limit: the validation set has been used to compare several models,
+so it is no longer a fully unbiased estimate; only the test set, used once
+with the same intervals, will be.
+
+---
