@@ -1,0 +1,10 @@
+model,strategy,cv_macro_f1,std
+logistic regression,median,0.647,0.01
+logistic regression,median + all indicators,0.656,0.013
+logistic regression,median + 2 indicators,0.656,0.013
+logistic regression,KNN,0.647,0.013
+gradient boosting,median,0.723,0.011
+gradient boosting,median + all indicators,0.724,0.013
+gradient boosting,median + 2 indicators,0.724,0.013
+gradient boosting,KNN,0.716,0.009
+gradient boosting,no imputation,0.729,0.014
