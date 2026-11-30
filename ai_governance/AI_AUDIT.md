@@ -104,3 +104,61 @@ notebook that runs without errors can still have lost content; review the
 diff of AI edits, not only the execution.
 
 ---
+
+### A-03 - 10 missing-value indicators that hold only 2 pieces of information
+
+- **Author:** Edgar Merceron
+- **Date:** 2026-11-30
+- **Related prompt:** P-05 (see PROMPT_LOG.md); the code comes from P-03
+- **File / version:** `src/preprocessing.py`, `make_preprocessor(add_indicator=True)`,
+  used in notebook 02 (section 7) and in the AutoML of notebook 03 (commit `f456f78`)
+
+**What the AI produced:**
+
+```python
+if add_indicator:
+    steps.append(("missing", MissingIndicator(error_on_new=False), features))
+```
+
+**Why it is wrong (root cause):** `MissingIndicator` adds one 0/1 column for
+every feature that has missing values, so 10 columns here. But the 8 columns
+of the transit fit (`koi_depth`, `koi_model_snr`, `koi_impact`, `koi_prad`,
+`koi_teq`, `koi_steff`, `koi_slogg`, `koi_srad`) are always missing together,
+on the same 269 training rows: 8 of the 10 indicators are identical copies of
+the same column. The `koi_kepmag` indicator covers a single row (and is the one
+that caused the crash of A-01). The 10 columns hold only 2 pieces of
+information: "no transit fit" and "no TCE". The AI used the default behaviour
+of the library without checking how the values are missing (in blocks, not
+one by one). Consequences: 8 perfectly correlated inputs, a logistic regression
+that splits its weight between the 8 copies (unreadable coefficients), and a
+result in notebook 03 ("indicators kept by 4 models out of 6") that does not
+say which information actually helps.
+
+**Fix:** one indicator per block, applied in the shared pipeline:
+
+```python
+# src/config.py
+INDICATOR_COLUMNS = ["koi_prad", "koi_tce_plnt_num"]   # no transit fit, no TCE
+
+# src/preprocessing.py, make_preprocessor()
+if add_indicator:
+    steps.append(("missing", MissingIndicator(features="all"), config.INDICATOR_COLUMNS))
+```
+
+**Verification:** notebook 02b, training set only, same 5 folds, logistic
+regression of notebook 02:
+
+- the 8 fit columns: 269 rows with at least one missing, 269 with all 8
+  missing, so they always go together;
+- 0.656 +/- 0.013 with the 10 indicators and with the 2 indicators
+  (difference at most 0.001 per fold), against 0.647 with the median alone
+  (2 indicators better on 5/5 folds);
+- the new `make_preprocessor(add_indicator=True)` gives the same score (0.656).
+
+Same score with 2 columns instead of 10. Notebooks 02, 02b and 03 were
+re-executed with the new version: the baselines do not change, and the AutoML
+ranking and best model stay the same (gradient boosting, validation macro-F1
+0.720). With `features="all"`, the `koi_kepmag` indicator that caused A-01 no
+longer exists.
+
+---

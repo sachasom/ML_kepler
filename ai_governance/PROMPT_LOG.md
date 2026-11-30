@@ -50,7 +50,7 @@ Fallback if violated: ...
 - **Module / decision at stake:** project structure, reproducibility, leakage
   boundaries encoded in `src/config.py`
 
-**Prompts (original, in French):**
+**Prompts:**
 
 ```
 Read the files in instructions/ (course guidelines, governance brief, our project
@@ -298,5 +298,69 @@ based on what we actually observed.
   (2025), same 3 classes, macro-F1 0.69 (CANDIDATE F1 0.51); Kopparapu et al.
   (2026), binary task without candidates, F1 0.90; Sturrock et al. (2019), binary
   task with the flags, F1 0.984 on training metrics.
+
+---
+
+### P-05 - Missing values: imputation strategy and indicators
+
+- **Author:** Edgar Merceron
+- **Date:** 2026-11-30
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Module / decision at stake:** missing values
+  (`notebooks/02b_missing_values.ipynb`): how to impute, and which
+  missing-value indicators to keep
+
+Prompts translated from French and reworded for clarity, in the order they
+were sent.
+
+**Step 1 - bare prompt (v1)**
+
+```
+Propose a simple way to handle the missing values in our dataset, and explain
+each step.
+```
+
+**Problem with the answer:** the prompt set no rules, so the AI chose the
+strategies, the models and the protocol by itself. The result was usable, but
+the choices were not ours, and one number in the text was wrong (85.5% of false
+positives among the KOIs without a fit was first written as 79%).
+
+**Step 2 - question on the result**
+
+```
+Why does the "with indicators" option of notebook 02 add 10 columns?
+```
+
+Answer: one 0/1 column per feature that has missing values, but 8 of these
+features are always missing together, so 8 of the 10 columns are identical.
+This is the flaw logged in A-03.
+
+**Step 3 - constrained prompt (v2)**
+
+```
+Propose a simpler version of the missing-value handling for our 13 baseline
+features, in order to keep only the information that really helps the model.
+Data schema: the 13 numeric columns of config.BASE_FEATURES, target
+  koi_disposition (3 classes), training set only (6,694 rows).
+Leakage boundaries: imputer and indicators inside the Pipeline, fitted on the
+  training folds only; an indicator may only use the missingness of its own
+  row, never the labels; validation and test sets not used.
+Assumptions to verify: are the columns missing one by one or together in
+  blocks? Does missingness depend on the class (not missing at random)?
+Protocol: macro-F1, the same 5 stratified folds for every strategy, fixed model
+  settings, strategies compared fold by fold.
+Fallback if violated: if the indicators do not beat plain median imputation on
+  most folds, keep the median alone.
+```
+
+**Outcome / what we kept and why:**
+
+- The 8 columns of the transit fit are always missing together (269 training
+  rows), and `koi_tce_plnt_num` forms a second block (251 rows). Missingness
+  depends on the class: no confirmed planet among the KOIs without a fit.
+- Kept: median imputation + 2 indicators (`no_fit`, `no_tce`). Same CV
+  macro-F1 as the 10 indicators (0.656), better than the median alone on 5/5
+  folds for the logistic regression.
+- Dropped: KNN imputation (0.647, no gain, harder to explain).
 
 ---

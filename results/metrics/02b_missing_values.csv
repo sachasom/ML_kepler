@@ -1,0 +1,5 @@
+strategy,cv_macro_f1,std
+median,0.647,0.01
+median + all indicators,0.656,0.013
+median + 2 indicators,0.656,0.013
+KNN,0.647,0.013
