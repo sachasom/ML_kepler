@@ -183,9 +183,9 @@ false positives? Should the EDA have been done on the train set only?
   values are false positives), drop `koi_insol` (same information as
   `koi_teq`), `koi_time0bk` (observation date) and `koi_tce_delivname`
   (catalogue history), add `n_koi_on_star`.
-- The last question exposed a real limit: the analyses that look at the target
-  were run on the whole dataset, test rows included. It is written as a limit
-  in the notebook and kept as an open point.
+- The last question exposed a real flaw: the analyses that look at the target
+  were run on the whole dataset, test rows included. It was first kept as an
+  open point, then fixed by running the EDA on the training set only (A-04).
 - Errors caught during this work: A-02 (AI_AUDIT.md), plus a wrong sentence
   about the overlap of missing rows, found during the review in P-03.
 
@@ -239,8 +239,8 @@ miss anything, is anything wrong? Check that they run without Python errors.
   with folds grouped by star against 0.647 with normal folds, so we kept the
   plain stratified split.
 - The missing-value indicator crashed silently during CV (A-01).
-- We chose to leave the "EDA on the whole dataset" issue open for now and to
-  come back to it (see P-02).
+- We chose to leave the "EDA on the whole dataset" issue open for now (see
+  P-02). It was fixed afterwards (A-04).
 - Results: logistic regression 0.627 macro-F1 on validation (0.833 with the
   flags), majority class 0.230.
 
@@ -310,8 +310,6 @@ based on what we actually observed.
   (`notebooks/02b_missing_values.ipynb`): how to impute, and which
   missing-value indicators to keep
 
-Prompts translated from French and reworded for clarity, in the order they
-were sent.
 
 **Step 1 - bare prompt (v1)**
 
@@ -329,11 +327,10 @@ positives among the KOIs without a fit was first written as 79%).
 
 ```
 Why does the "with indicators" option of notebook 02 add 10 columns?
-```
+'''
 
 Answer: one 0/1 column per feature that has missing values, but 8 of these
 features are always missing together, so 8 of the 10 columns are identical.
-This is the flaw logged in A-03.
 
 **Step 3 - constrained prompt (v2)**
 
