@@ -19,6 +19,7 @@ ML_kepler/
 ├── notebooks/                # one notebook per project step (run in order)
 │   ├── 01_data_exploration.ipynb
 │   ├── 02_preprocessing_baseline.ipynb
+│   ├── 02b_missing_values.ipynb
 │   ├── 03_models_experiments.ipynb
 │   └── 04_final_evaluation.ipynb
 ├── src/                      # reusable code imported by the notebooks

@@ -52,3 +52,9 @@ LOG_FEATURES = [
     "koi_period", "koi_duration", "koi_depth", "koi_model_snr", "koi_impact",
     "koi_prad", "koi_teq", "koi_srad", "n_koi_on_star",
 ]
+
+# Missing-value indicators (see notebooks/02b_missing_values.ipynb): one column
+# per block of values that are missing together.
+#   koi_prad missing         -> no transit fit (the 8 fit columns are all empty)
+#   koi_tce_plnt_num missing -> no TCE attached to the KOI
+INDICATOR_COLUMNS = ["koi_prad", "koi_tce_plnt_num"]

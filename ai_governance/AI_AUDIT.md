@@ -134,28 +134,31 @@ that splits its weight between the 8 copies (unreadable coefficients), and a
 result in notebook 03 ("indicators kept by 4 models out of 6") that does not
 say which information actually helps.
 
-**Fix:** one indicator per block, built from the row itself (no labels used):
+**Fix:** one indicator per block, applied in the shared pipeline:
 
 ```python
-train = train.assign(
-    no_fit=train["koi_prad"].isna().astype(int),
-    no_tce=train["koi_tce_plnt_num"].isna().astype(int),
-)
-# median imputation + the 2 indicators
-make_model(model, SimpleImputer(strategy="median")), FEATURES + ["no_fit", "no_tce"]
+# src/config.py
+INDICATOR_COLUMNS = ["koi_prad", "koi_tce_plnt_num"]   # no transit fit, no TCE
+
+# src/preprocessing.py, make_preprocessor()
+if add_indicator:
+    steps.append(("missing", MissingIndicator(features="all"), config.INDICATOR_COLUMNS))
 ```
 
-**Verification:** notebook 02b, training set only, same 5 folds:
+**Verification:** notebook 02b, training set only, same 5 folds, logistic
+regression of notebook 02:
 
 - the 8 fit columns: 269 rows with at least one missing, 269 with all 8
   missing, so they always go together;
-- logistic regression: 0.656 +/- 0.013 with the 10 indicators and with the 2
-  indicators (difference at most 0.001 per fold), against 0.647 with the median
-  alone (2 indicators better on 5/5 folds);
-- gradient boosting: 0.724 in both cases.
+- 0.656 +/- 0.013 with the 10 indicators and with the 2 indicators
+  (difference at most 0.001 per fold), against 0.647 with the median alone
+  (2 indicators better on 5/5 folds);
+- the new `make_preprocessor(add_indicator=True)` gives the same score (0.656).
 
-Same score with 2 columns instead of 10. Still to do: apply the change in
-`src/preprocessing.py` and in the AutoML of notebook 03 (to agree with Nils,
-who owns these files).
+Same score with 2 columns instead of 10. Notebooks 02, 02b and 03 were
+re-executed with the new version: the baselines do not change, and the AutoML
+ranking and best model stay the same (gradient boosting, validation macro-F1
+0.720). With `features="all"`, the `koi_kepmag` indicator that caused A-01 no
+longer exists.
 
 ---

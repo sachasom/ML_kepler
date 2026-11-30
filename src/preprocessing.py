@@ -35,8 +35,8 @@ def split_data(df):
 def make_preprocessor(features, add_indicator=False):
     """Median imputation, log1p on the skewed columns, then standard scaling.
 
-    add_indicator=True also adds one 0/1 column per feature that has missing
-    values in the training data.
+    add_indicator=True also adds two 0/1 columns: "no transit fit" and
+    "no TCE" (config.INDICATOR_COLUMNS, chosen in notebook 02b).
     """
     log_cols = [c for c in features if c in config.LOG_FEATURES]
     other_cols = [c for c in features if c not in config.LOG_FEATURES]
@@ -53,8 +53,8 @@ def make_preprocessor(features, add_indicator=False):
 
     steps = [("log", log_pipe, log_cols), ("other", other_pipe, other_cols)]
     if add_indicator:
-        # error_on_new=False: koi_kepmag has a single NaN, which can land in a
-        # validation fold while the training folds have none
-        steps.append(("missing", MissingIndicator(error_on_new=False), features))
+        # features="all": always one column per listed feature, even if a
+        # training fold happens to have no missing value in it
+        steps.append(("missing", MissingIndicator(features="all"), config.INDICATOR_COLUMNS))
 
     return ColumnTransformer(steps)
