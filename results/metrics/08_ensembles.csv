@@ -1,0 +1,3 @@
+model,cv_macro_f1,cv_std,train_macro_f1,macro_f1,macro_f1_low,macro_f1_high,balanced_accuracy,balanced_accuracy_low,balanced_accuracy_high,train_cv_gap
+soft voting,0.734,0.011,0.847,0.728,0.704,0.752,0.733,0.709,0.756,0.112
+stacking,0.732,0.012,0.846,0.718,0.694,0.742,0.73,0.705,0.753,0.114
