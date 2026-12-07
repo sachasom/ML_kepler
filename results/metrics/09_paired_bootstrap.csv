@@ -1,0 +1,5 @@
+model A,model B,diff_macro_f1,diff_low,diff_high,share_b_not_better
+logreg baseline (nb 02),mlp v0.4,0.099,0.073,0.125,0.0
+hist_gradient_boosting v0.2,mlp v0.4,0.002,-0.018,0.022,0.416
+soft voting v0.3,mlp v0.4,-0.003,-0.021,0.015,0.634
+stacking v0.3,mlp v0.4,0.007,-0.012,0.026,0.217

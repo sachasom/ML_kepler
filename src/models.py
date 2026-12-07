@@ -6,6 +6,7 @@ from sklearn.feature_selection import SelectKBest, f_classif
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import RandomizedSearchCV, StratifiedKFold
 from sklearn.neighbors import KNeighborsClassifier
+from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier
@@ -82,6 +83,23 @@ def tuned_models():
              "model__class_weight": WEIGHTS},
         ),
     }
+
+
+def neural_network():
+    """Week 3 (v0.4): multi-layer perceptron, the model from outside the course.
+
+    No early stopping: in scikit-learn 1.6.1, MLPClassifier(early_stopping=True)
+    crashes when the classes are strings (it calls np.isnan on the predicted
+    labels). The number of epochs (max_iter) is searched by the CV instead.
+    """
+    return (
+        MLPClassifier(random_state=SEED),
+        {"model__hidden_layer_sizes": [(32,), (64,), (128,), (64, 32), (128, 64), (64, 64, 32)],
+         "model__alpha": loguniform(1e-5, 1e-1),
+         "model__learning_rate_init": loguniform(1e-4, 1e-2),
+         "model__batch_size": [64, 128, 256],
+         "model__max_iter": [50, 100, 200, 400]},
+    )
 
 
 def summary_row(name, search):
