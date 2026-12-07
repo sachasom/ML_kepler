@@ -117,7 +117,7 @@ I want to learn, not just copy: tell me which parts I should do myself first and
 where the AI can help.
 ```
 
-**Step 2 - load and inspect (done by hand, AI only answered questions)**
+**Step 2 - load and inspect (done by hand, AI only answered my questions)**
 
 ```
 How do I start notebook 01? Is the dataset already loaded?
@@ -169,13 +169,7 @@ Constraints we gave or checked in this step:
 - No value computed in the EDA (medians, scaling) is reused by the models: all
   transforms are fitted later inside the Pipeline.
 
-**Step 6 - simplify and question the result**
 
-```
-Simplify the code (plain pandas, simpler plots) without losing information.
-Why do we keep the outliers? What are the flags and why are they linked to the
-false positives? Should the EDA have been done on the train set only?
-```
 
 **What we kept and why:**
 

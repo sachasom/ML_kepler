@@ -21,7 +21,7 @@ We are 3 students for 4 modules, so one student owns two modules.
 | Nils Demougeot | EDA (notebook 01), data dictionary, split and preprocessing pipeline, baselines (notebook 02), AutoML v0.1 and state of the art (notebook 03) | P-02, P-03, P-04, A-01, A-02 |
 | Sacha Sommier | Repository structure, environment, report skeleton, confidence intervals and paired bootstrap in the evaluation module | P-01, A-05 |
 
-## Weekly plan (from the project specification)
+## Weekly plan
 
 | Week | Edgar Merceron | Nils Demougeot | Sacha Sommier |
 |---|---|---|---|
