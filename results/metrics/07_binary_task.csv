@@ -1,0 +1,5 @@
+model,cv_macro_f1,cv_std,macro_f1,macro_f1_low,macro_f1_high,balanced_accuracy,balanced_accuracy_low,balanced_accuracy_high,f1_confirmed,roc_auc
+logreg (13 features),0.833,0.012,0.825,0.802,0.85,0.846,0.824,0.868,0.772,0.927
+gradient boosting (13 features),0.926,0.005,0.909,0.889,0.927,0.912,0.893,0.931,0.876,0.977
+gradient boosting (6 Kopparapu features),0.883,0.006,0.874,0.851,0.894,0.882,0.859,0.903,0.83,0.955
+gradient boosting with flags,0.99,0.003,0.992,0.985,0.997,0.99,0.982,0.997,0.988,1.0

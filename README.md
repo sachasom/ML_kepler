@@ -23,7 +23,8 @@ Group_DIA-3_Demougeot_Merceron_Sommier_DS_Project/
 │   ├── 03_models_experiments.ipynb
 │   ├── 04_final_evaluation.ipynb     # run last, once (test set)
 │   ├── 05_tuned_models.ipynb         # week 3: limits of v0.1, tuned models (v0.2)
-│   └── 06_feature_selection.ipynb    # week 3: filter, wrapper, embedded selection
+│   ├── 06_feature_selection.ipynb    # week 3: filter, wrapper, embedded selection
+│   └── 07_binary_task.ipynb          # week 3: CONFIRMED against FALSE POSITIVE
 ├── src/                      # reusable code imported by the notebooks
 │   ├── config.py             # paths, random seed, column lists
 │   ├── data.py               # loading + target cleaning
