@@ -10,7 +10,7 @@ of the transit and its host star (NASA cumulative KOI table, `cumulative.csv`).
 ## Repository structure
 
 ```
-ML_kepler/
+Group_DIA-3_Demougeot_Merceron_Sommier_DS_Project/
 ├── README.md
 ├── requirements.txt          # pinned dependencies
 ├── data/
@@ -35,7 +35,7 @@ ML_kepler/
 ├── report/
 │   ├── main.tex              # LaTeX source of the report (English)
 │   ├── figures/
-│   └── Report_Group_XX.pdf   # final compiled report
+│   └── Report_Group_DIA-3_Demougeot_Merceron_Sommier.pdf   # final compiled report
 ├── ai_governance/
 │   ├── CONTRIBUTIONS.md      # module ownership matrix
 │   ├── PROMPT_LOG.md         # 4–6 high-stakes prompts (≥1 per student)

@@ -167,8 +167,8 @@ longer exists.
 
 - **Author:** Edgar Merceron
 - **Date:** 2026-11-30
-- **Related prompt:** P-02 (code produced in step 5, question raised by Nils in
-  step 6), left open in P-03
+- **Related prompt:** P-02 (code produced in step 5, flaw raised by Nils when
+  reviewing it), left open in P-03
 - **File / version:** `notebooks/01_data_exploration.ipynb` (commit `f456f78`)
 
 **What the AI produced:**

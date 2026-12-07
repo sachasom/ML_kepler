@@ -169,17 +169,15 @@ Constraints we gave or checked in this step:
 - No value computed in the EDA (medians, scaling) is reused by the models: all
   transforms are fitted later inside the Pipeline.
 
-
-
 **What we kept and why:**
 
 - Decisions we own and can defend: keep the outliers (95 to 99% of the extreme
   values are false positives), drop `koi_insol` (same information as
   `koi_teq`), `koi_time0bk` (observation date) and `koi_tce_delivname`
   (catalogue history), add `n_koi_on_star`.
-- The last question exposed a real flaw: the analyses that look at the target
-  were run on the whole dataset, test rows included. It was first kept as an
-  open point, then fixed by running the EDA on the training set only (A-04).
+- Reviewing the step 5 result exposed a real flaw: the analyses that look at
+  the target were run on the whole dataset, test rows included. It was first
+  kept as an open point, then fixed by running the EDA on the training set only (A-04).
 - Errors caught during this work: A-02 (AI_AUDIT.md), plus a wrong sentence
   about the overlap of missing rows, found during the review in P-03.
 
