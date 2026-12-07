@@ -1,0 +1,14 @@
+feature,mean_drop,std,mean_drop_hgb_v02
+koi_prad,0.1936,0.0073,0.0878
+koi_model_snr,0.1749,0.0086,0.1561
+koi_teq,0.1179,0.0088,0.0168
+koi_duration,0.106,0.0073,0.054
+koi_period,0.0866,0.0103,0.0778
+koi_depth,0.0758,0.0055,0.024
+koi_srad,0.0619,0.0095,-0.0014
+n_koi_on_star,0.0414,0.0051,0.0239
+koi_steff,0.0375,0.0054,0.0113
+koi_slogg,0.0193,0.0069,0.0057
+koi_kepmag,0.0186,0.0068,0.0139
+koi_impact,0.0113,0.0056,0.0252
+koi_tce_plnt_num,0.0092,0.0025,0.002

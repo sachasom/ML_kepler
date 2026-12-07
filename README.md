@@ -26,7 +26,8 @@ Group_DIA-3_Demougeot_Merceron_Sommier_DS_Project/
 │   ├── 06_feature_selection.ipynb    # week 3: filter, wrapper, embedded selection
 │   ├── 07_binary_task.ipynb          # week 3: CONFIRMED against FALSE POSITIVE
 │   ├── 08_ensemble.ipynb             # week 3: soft voting and stacking (v0.3)
-│   └── 09_neural_network.ipynb       # week 3: multi-layer perceptron (v0.4)
+│   ├── 09_neural_network.ipynb       # week 3: multi-layer perceptron (v0.4)
+│   └── 10_final_choice.ipynb         # week 3: all versions, final choice, plan of notebook 04
 ├── src/                      # reusable code imported by the notebooks
 │   ├── config.py             # paths, random seed, column lists
 │   ├── data.py               # loading + target cleaning
@@ -57,9 +58,10 @@ pip install -r requirements.txt
 python -m ipykernel install --user --name ml-kepler
 ```
 
-Then run the notebooks in `notebooks/` in numerical order, except
-`04_final_evaluation.ipynb`, which is run last, once all the other notebooks
-have been run (it is the only one that uses the test set). All paths are
+Then run the notebooks in `notebooks/` in this order: 01, 02, 02b, 03, then
+05 to 10, and `04_final_evaluation.ipynb` last (it is the only one that uses
+the test set). Notebooks 06 to 10 load the models saved in `models/` by
+notebooks 05, 08 and 09, which is why the order matters. All paths are
 relative to the repository root (see `src/config.py`) and every random
 operation uses `RANDOM_STATE` from `src/config.py`.
 
