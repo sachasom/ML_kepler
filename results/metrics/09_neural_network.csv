@@ -1,0 +1,2 @@
+model,cv_macro_f1,cv_std,train_macro_f1,fit_time_s,macro_f1,macro_f1_low,macro_f1_high,balanced_accuracy,balanced_accuracy_low,balanced_accuracy_high,train_cv_gap
+mlp v0.4,0.734,0.019,0.788,1.39,0.725,0.702,0.749,0.725,0.7,0.747,0.054

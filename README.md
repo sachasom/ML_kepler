@@ -25,7 +25,8 @@ Group_DIA-3_Demougeot_Merceron_Sommier_DS_Project/
 │   ├── 05_tuned_models.ipynb         # week 3: limits of v0.1, tuned models (v0.2)
 │   ├── 06_feature_selection.ipynb    # week 3: filter, wrapper, embedded selection
 │   ├── 07_binary_task.ipynb          # week 3: CONFIRMED against FALSE POSITIVE
-│   └── 08_ensemble.ipynb             # week 3: soft voting and stacking (v0.3)
+│   ├── 08_ensemble.ipynb             # week 3: soft voting and stacking (v0.3)
+│   └── 09_neural_network.ipynb       # week 3: multi-layer perceptron (v0.4)
 ├── src/                      # reusable code imported by the notebooks
 │   ├── config.py             # paths, random seed, column lists
 │   ├── data.py               # loading + target cleaning
