@@ -52,11 +52,74 @@ def candidate_models():
     }
 
 
-def run_automl(X, y, features, n_iter=15):
+def tuned_models():
+    """Week 3 (v0.2): larger search spaces for the two best families of v0.1.
+
+    Compared with v0.1, both get more settings that limit overfitting:
+    - random forest: more trees, max_samples (each tree sees part of the rows)
+    - gradient boosting: early stopping, max_depth, max_features, wider L2 range
+    """
+    return {
+        "random_forest": (
+            RandomForestClassifier(n_estimators=500, random_state=SEED),
+            {"model__max_depth": [8, 10, 12, 14, 16, None],
+             "model__min_samples_leaf": randint(1, 30),
+             "model__max_features": ["sqrt", 0.3, 0.5, 0.7],
+             "model__max_samples": [None, 0.5, 0.7],
+             "model__class_weight": [None, "balanced", "balanced_subsample"]},
+        ),
+        "hist_gradient_boosting": (
+            # early stopping: 10% of the training fold is kept aside to stop
+            # adding trees when the loss stops improving
+            HistGradientBoostingClassifier(max_iter=1000, early_stopping=True,
+                                           n_iter_no_change=20, random_state=SEED),
+            {"model__learning_rate": loguniform(1e-2, 2e-1),
+             "model__max_leaf_nodes": [7, 15, 31, 63],
+             "model__max_depth": [None, 3, 5, 8],
+             "model__min_samples_leaf": randint(10, 150),
+             "model__l2_regularization": loguniform(1e-3, 10),
+             "model__max_features": [0.5, 0.75, 1.0],
+             "model__class_weight": WEIGHTS},
+        ),
+    }
+
+
+def summary_row(name, search):
+    """CV score, train score and fit time of the best setting of a search."""
+    best = search.best_index_
+    res = search.cv_results_
+    return {
+        "model": name,
+        "cv_macro_f1": res["mean_test_score"][best],
+        "cv_std": res["std_test_score"][best],
+        "train_macro_f1": res["mean_train_score"][best],
+        "fit_time_s": res["mean_fit_time"][best],
+    }
+
+
+def tune(model, space, X, y, features, n_iter=40):
+    """Random search (5-fold stratified CV, macro-F1) for one model.
+
+    No SelectKBest here: it never removed a feature in v0.1. The missing-value
+    indicators are still searched (with or without).
+    """
+    cv = StratifiedKFold(n_splits=config.CV_FOLDS, shuffle=True, random_state=SEED)
+    pipe = Pipeline([("prep", make_preprocessor(features)), ("model", model)])
+    space = {"prep": [make_preprocessor(features), make_preprocessor(features, add_indicator=True)],
+             **space}
+    search = RandomizedSearchCV(
+        pipe, space, n_iter=n_iter, cv=cv, scoring="f1_macro",
+        return_train_score=True, random_state=SEED, n_jobs=-1,
+    )
+    return search.fit(X, y)
+
+
+def run_automl(X, y, features, n_iter=15, names=None):
     """Random search (5-fold stratified CV, macro-F1) for every candidate model.
 
     The preprocessing is part of the search: with or without missing-value
     indicators, and how many features SelectKBest keeps.
+    names: only run these models (default: all of them).
     Returns a summary table and the fitted searches.
     """
     cv = StratifiedKFold(n_splits=config.CV_FOLDS, shuffle=True, random_state=SEED)
@@ -65,8 +128,12 @@ def run_automl(X, y, features, n_iter=15):
         "select__k": [6, 9, "all"],
     }
 
+    models = candidate_models()
+    if names is not None:
+        models = {name: models[name] for name in names}
+
     rows, searches = [], {}
-    for name, (model, space) in candidate_models().items():
+    for name, (model, space) in models.items():
         pipe = Pipeline([
             ("prep", make_preprocessor(features)),
             ("select", SelectKBest(f_classif)),
@@ -78,16 +145,7 @@ def run_automl(X, y, features, n_iter=15):
         )
         search.fit(X, y)
         searches[name] = search
-
-        best = search.best_index_
-        res = search.cv_results_
-        rows.append({
-            "model": name,
-            "cv_macro_f1": res["mean_test_score"][best],
-            "cv_std": res["std_test_score"][best],
-            "train_macro_f1": res["mean_train_score"][best],
-            "fit_time_s": res["mean_fit_time"][best],
-        })
+        rows.append(summary_row(name, search))
 
     summary = pd.DataFrame(rows).sort_values("cv_macro_f1", ascending=False)
     return summary.round(3), searches

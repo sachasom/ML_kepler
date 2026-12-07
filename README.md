@@ -21,7 +21,8 @@ Group_DIA-3_Demougeot_Merceron_Sommier_DS_Project/
 │   ├── 02_preprocessing_baseline.ipynb
 │   ├── 02b_missing_values.ipynb
 │   ├── 03_models_experiments.ipynb
-│   └── 04_final_evaluation.ipynb
+│   ├── 04_final_evaluation.ipynb     # run last, once (test set)
+│   └── 05_tuned_models.ipynb         # week 3: limits of v0.1, tuned models (v0.2)
 ├── src/                      # reusable code imported by the notebooks
 │   ├── config.py             # paths, random seed, column lists
 │   ├── data.py               # loading + target cleaning
@@ -52,7 +53,9 @@ pip install -r requirements.txt
 python -m ipykernel install --user --name ml-kepler
 ```
 
-Then run the notebooks in `notebooks/` in numerical order. All paths are
+Then run the notebooks in `notebooks/` in numerical order, except
+`04_final_evaluation.ipynb`, which is run last, once all the other notebooks
+have been run (it is the only one that uses the test set). All paths are
 relative to the repository root (see `src/config.py`) and every random
 operation uses `RANDOM_STATE` from `src/config.py`.
 
