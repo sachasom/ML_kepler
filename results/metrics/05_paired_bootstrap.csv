@@ -1,0 +1,6 @@
+model A,model B,diff_macro_f1,diff_low,diff_high,share_b_not_better
+random_forest v0.1,random_forest v0.2,0.015,0.007,0.024,0.0
+hist_gradient_boosting v0.1,hist_gradient_boosting v0.2,0.003,-0.011,0.017,0.341
+random_forest v0.2,hist_gradient_boosting v0.2,0.01,-0.008,0.026,0.1245
+logreg baseline (nb 02),hist_gradient_boosting v0.2,0.097,0.071,0.123,0.0
+logreg baseline (nb 02),random_forest v0.2,0.087,0.061,0.111,0.0
