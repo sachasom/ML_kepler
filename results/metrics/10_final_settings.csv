@@ -1,0 +1,26 @@
+,value
+model,mlp v0.4
+missing_value_indicators,True
+activation,relu
+alpha,0.04268407710065494
+batch_size,256
+beta_1,0.9
+beta_2,0.999
+early_stopping,False
+epsilon,1e-08
+hidden_layer_sizes,"(128, 64)"
+learning_rate,constant
+learning_rate_init,0.0012013849374287173
+max_fun,15000
+max_iter,50
+momentum,0.9
+n_iter_no_change,10
+nesterovs_momentum,True
+power_t,0.5
+random_state,42
+shuffle,True
+solver,adam
+tol,0.0001
+validation_fraction,0.1
+verbose,False
+warm_start,False

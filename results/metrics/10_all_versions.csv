@@ -1,0 +1,8 @@
+model,cv_macro_f1,cv_std,train_macro_f1,train_cv_gap,macro_f1,macro_f1_low,macro_f1_high,balanced_accuracy,ensemble
+logreg baseline (nb 02),0.647,0.01,0.65,0.003,0.627,0.601,0.652,0.654,False
+hist_gradient_boosting v0.1,0.73,0.011,0.863,0.133,0.72,0.695,0.744,0.723,False
+random_forest v0.2,0.725,0.01,0.917,0.192,0.714,0.689,0.737,0.724,False
+hist_gradient_boosting v0.2,0.733,0.012,0.82,0.087,0.723,0.698,0.748,0.728,False
+soft voting v0.3,0.734,0.011,0.847,0.112,0.728,0.704,0.752,0.733,True
+stacking v0.3,0.732,0.012,0.846,0.114,0.718,0.694,0.742,0.73,True
+mlp v0.4,0.734,0.019,0.788,0.054,0.725,0.702,0.749,0.725,False
