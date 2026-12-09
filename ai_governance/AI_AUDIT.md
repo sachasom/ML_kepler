@@ -339,3 +339,224 @@ so it is no longer a fully unbiased estimate; only the test set, used once
 with the same intervals, will be.
 
 ---
+
+### A-06 - Random forest v0.2: "settings that limit overfitting" that the search did not choose
+
+- **Author:** Edgar Merceron
+- **Date:** 2026-12-07
+- **Related prompt:** no PROMPT_LOG entry (week 3 work; the log is limited to 6 entries)
+- **File / version:** `src/models.py`, `tuned_models()`, and
+  `notebooks/05_tuned_models.ipynb` (commit `1315a99`)
+
+**What the AI produced:** a v0.2 plan presented as the answer to the
+overfitting of v0.1 (train/CV gap 0.166 for the random forest in notebook 03):
+
+```python
+def tuned_models():
+    """Week 3 (v0.2): larger search spaces for the two best families of v0.1.
+
+    Compared with v0.1, both get more settings that limit overfitting:
+    - random forest: more trees, max_samples (each tree sees part of the rows)
+    ...
+    """
+    "random_forest": (
+        RandomForestClassifier(n_estimators=500, random_state=SEED),
+        {"model__max_depth": [8, 10, 12, 14, 16, None],
+         "model__min_samples_leaf": randint(1, 30),
+         "model__max_features": ["sqrt", 0.3, 0.5, 0.7],
+         "model__max_samples": [None, 0.5, 0.7],
+         "model__class_weight": [None, "balanced", "balanced_subsample"]},
+    ),
+```
+
+**Why it is wrong (root cause):** adding regularising values to a search
+space does not make the chosen model regularised. `RandomizedSearchCV` keeps
+the setting with the best mean CV macro-F1 and nothing else: the training
+score and the train/CV gap play no part in the choice. For the random forest,
+the settings that overfit less also score lower in CV, so the search picked
+the opposite of what the plan announced: `max_samples=None` (each tree sees
+all the rows), `max_depth=14`, `min_samples_leaf=3`. The AI described the
+intent of the search space as if it were its result, and the "limit
+overfitting" goal was never checked after the search.
+
+**Fix:** the goal is checked on the chosen model, not on the search space:
+the train/CV gap of v0.1 and v0.2 is computed side by side, and every setting
+tried is plotted (training score against CV score):
+
+```python
+results["train_cv_gap"] = results["train_macro_f1"] - results["cv_macro_f1"]
+...
+ax.scatter(res["mean_test_score"], res["mean_train_score"], s=15)   # 40 settings
+ax.plot([0.6, 1], [0.6, 1], color="grey", linestyle="--")
+```
+
+The text of notebook 05 was rewritten to report what happened instead of the
+announced plan: the random forest overfits more, and we keep it anyway
+because its score improves.
+
+**Verification:** `results/metrics/05_tuned_models.csv` and
+`05_paired_bootstrap.csv`, validation set:
+
+| Random forest | CV macro-F1 | Training macro-F1 | Train/CV gap | Validation macro-F1 |
+|---|---|---|---|---|
+| v0.1 | 0.723 | 0.889 | 0.165 | 0.699 [0.673, 0.722] |
+| v0.2 | 0.725 | 0.917 | **0.192** | 0.714 [0.689, 0.737] |
+
+- The gap grows instead of shrinking (0.165 → 0.192).
+- The score gain is real: paired difference +0.015 [0.007, 0.024], v0.2
+  better on all 2,000 draws.
+- For gradient boosting the goal is reached (gap 0.133 → 0.087 at the same
+  score), because almost all of its 40 settings have the same CV score: a
+  less overfitting one comes at no cost. This is why gradient boosting v0.2,
+  and not the random forest, became the final model (notebook 10).
+
+Lesson: a goal written in the plan ("limit overfitting") must be measured on
+the result, since the search only optimises the score it is given.
+
+---
+
+### A-07 - Feature selection: "within one fold standard deviation" instead of one standard error
+
+- **Author:** Sacha Sommier
+- **Date:** 2026-12-07
+- **Related prompt:** no PROMPT_LOG entry (week 3 work; the log is limited to 6 entries)
+- **File / version:** `notebooks/06_feature_selection.ipynb`, section 4
+  (decision rule) and section 5 (check on the validation set), commit `0138a5a`
+
+**What the AI produced:** the rule written before the results, "keep a
+smaller set only if its CV score is within one fold standard deviation of the
+score with all the features", coded as:
+
+```python
+smaller = part[(part["method"] != "all features")
+               & (part["cv_macro_f1"] >= all_feats["cv_macro_f1"] - all_feats["cv_std"])]
+```
+
+**Why it is wrong (root cause):** the rule compares two *mean* CV scores, but
+uses the spread of *single folds* as the tolerance. The uncertainty of a mean
+over 5 folds is the standard error, std / √5, about 2.2 times smaller. The
+AI mixed up the "one standard error rule" (Hastie et al.) with "one standard
+deviation". The tolerance is therefore too wide, and the rule accepts reduced
+sets that are really worse. It also ignores that all the sets are scored on
+the same 5 folds, so a paired, fold-by-fold comparison would be even more
+precise. In the notebook the rule accepted a smaller set in all 4 cases, and
+the text concluded "the rule allows a smaller set in every case".
+
+**Fix:** we did not let the rule decide alone. Since it accepted a smaller set
+in every case, always with a lower CV mean, we did not trust it and added a
+check on the validation set before any decision: the reduced set and all the
+features are compared with the paired bootstrap of `compare()` (section 5 of
+notebook 06):
+
+```python
+full = make_pipe(model_name, features).fit(X_train, y_train)
+small = make_pipe(model_name, features, "embedded", 11).fit(X_train, y_train)
+rows.append({..., **compare(full, X_val, small, X_val, y_val)})
+```
+
+The decision is taken on this paired interval, not on the rule: a reduced set
+is kept only if it is not worse. Result: all 13 features are kept.
+
+**Verification:** the paired check on the validation set
+(`results/metrics/06_validation_check.csv`, 2,000 draws):
+
+| Model | All features | 11 features | Difference | 95% interval |
+|---|---|---|---|---|
+| gradient boosting v0.2 | 0.723 | 0.706 | -0.017 | [-0.031, -0.004] |
+| logistic regression | 0.627 | 0.624 | -0.003 | [-0.013, 0.007] |
+
+For gradient boosting, the set accepted by the rule is really worse (the
+interval excludes 0, worse on 99% of the draws), so the rule was wrong there.
+
+To find the root cause, we applied both rules to
+`results/metrics/06_feature_selection.csv` (number of reduced sets accepted,
+out of 15 per case):
+
+| Case | Score with all features | One fold std | One standard error |
+|---|---|---|---|
+| gradient boosting, without flags | 0.733 ± 0.012 | 1 | **0** |
+| logistic regression, without flags | 0.647 ± 0.010 | 2 | 1 |
+| gradient boosting, with flags | 0.865 ± 0.009 | 2 | **0** |
+| logistic regression, with flags | 0.833 ± 0.014 | 6 | 2 |
+
+- With the standard error (`cv_std / √5`), the rule would have rejected the
+  11 features of gradient boosting from the CV alone, which agrees with the
+  validation check. For the logistic regression it still accepts them, and
+  the validation check agrees too (no measurable difference).
+- The rule in the notebook was not changed: the decision comes from the
+  validation check, so the corrected rule gives the same result (all 13
+  features). Lesson for the next comparisons (notebooks 08 to 10 and the
+  report): to compare two mean CV scores, use the standard error or a paired
+  test, never the fold standard deviation.
+
+---
+
+### A-08 - Final model: a fixed rule that chose the MLP for the wrong reason
+
+- **Author:** Nils Demougeot
+- **Date:** 2026-12-09
+- **Related prompt:** no PROMPT_LOG entry (week 3 work; the log is limited to 6 entries)
+- **File / version:** `notebooks/10_final_choice.ipynb`, commit `25974da`
+  (MLP chosen) → commit `6463895` (gradient boosting v0.2 chosen)
+
+**What the AI produced:** a choice rule written before looking at the table,
+which picked the MLP v0.4 as the final model:
+
+> 1. The choice uses the CV scores only.
+> 2. We keep every model whose CV macro-F1 is within one fold standard
+>    deviation of the best CV score.
+> 3. Among the kept models, a single model comes before an ensemble.
+> 4. Then the model with the smallest gap between the training and the CV
+>    score, which overfits least.
+
+and the conclusion "The rule chooses the MLP v0.4. [...] We apply the rule as
+it was written."
+
+**Why it is wrong (root cause):** the choice was not justified, for three
+reasons.
+
+1. Step 2 kept all 6 versions after the baseline (CV 0.725 to 0.734), so the
+   score decided nothing and the whole choice rested on step 4.
+2. Step 4 treats a smaller train/CV gap as "overfits less", but a gap only
+   means that if the CV score is at least as good. The MLP has the smallest
+   gap (0.054 against 0.087 for gradient boosting v0.2) because its training
+   stops after 50 epochs, the smallest value of its grid (`MLPClassifier` has
+   no usable early stopping with string labels in scikit-learn 1.6.1, see
+   `neural_network()` in `src/models.py`). It fits the training set less, but
+   its CV score is not higher (0.734 against 0.733).
+3. The rule ignored stability, although the numbers were in notebook 09: the
+   MLP has the largest fold standard deviation (0.019 against 0.012) and its
+   validation score depends more on the seed (0.710 to 0.735 over 5 seeds,
+   against 0.711 to 0.724). Both models were tied on validation: paired
+   difference +0.002 [-0.018, 0.022].
+
+The AI wrote a rule that looked objective and then defended applying it
+"as written", without checking whether each criterion measured what it
+claimed to measure.
+
+**Fix:** section 2 of notebook 10 was rewritten. Since the scores cannot pick
+a winner, the choice is argued on stability and simplicity. Gradient boosting
+v0.2 is kept because it is more stable across folds and seeds, it is not
+worse in CV or on validation, tree ensembles are known to do well on tabular
+data of this size (Grinsztajn et al., 2022), and it is the model tuned with
+the flags, so the main result and the result with flags in notebook 04 come
+from the same model. The first rule and why it was dropped are kept in the
+notebook. The plan of notebook 04 and `results/metrics/10_final_settings.csv`
+were updated to the gradient boosting settings.
+
+**Verification:**
+
+- The choice still uses only the CV and validation results; the test set was
+  not used before the change (notebook 04 was run afterwards, commit `5a6a40d`).
+- The checks of notebook 10 were re-run on the new final model: folds grouped
+  by star 0.728 against 0.733 with normal folds, permutation importance,
+  KOIs without a transit fit, confusion matrix.
+- Final model: CV 0.733, validation 0.723 [0.698, 0.748], +0.097
+  [0.071, 0.123] over the baseline.
+
+Remaining limit: the rule was changed after seeing which model it picked,
+which is what we wanted to avoid. We accept it because the old rule rested on
+a criterion that did not measure overfitting here, and both models are tied
+on every score, so the change does not favour a better test score.
+
+---

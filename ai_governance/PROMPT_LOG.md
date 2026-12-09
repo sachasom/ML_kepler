@@ -302,7 +302,6 @@ based on what we actually observed.
   (`notebooks/02b_missing_values.ipynb`): how to impute, and which
   missing-value indicators to keep
 
-
 **Step 1 - bare prompt (v1)**
 
 ```
@@ -319,7 +318,7 @@ positives among the KOIs without a fit was first written as 79%).
 
 ```
 Why does the "with indicators" option of notebook 02 add 10 columns?
-'''
+```
 
 Answer: one 0/1 column per feature that has missing values, but 8 of these
 features are always missing together, so 8 of the 10 columns are identical.
@@ -351,5 +350,56 @@ Fallback if violated: if the indicators do not beat plain median imputation on
   macro-F1 as the 10 indicators (0.656), better than the median alone on 5/5
   folds for the logistic regression.
 - Dropped: KNN imputation (0.647, no gain, harder to explain).
+
+---
+
+### P-06 - LaTeX report written with AI assistance
+
+- **Author:** Sacha Sommier
+- **Date:** 2026-12-09
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Module / decision at stake:** `report/main.tex`, `report/references.bib`,
+  final report `Report_Group_XX.pdf`
+
+**How we used the AI.** None of us knew LaTeX. We used the AI to turn our
+notebook results and notes into a LaTeX report: the document structure, the
+tables, the figures, the BibTeX citations and the compilation. The analysis,
+the numbers and the conclusions come from our notebooks. The prompt was
+written so that the AI could not add any of its own.
+
+**Prompt**
+
+```
+Write our report in LaTeX (English) in report/main.tex, following the course
+template: business scope, problem formalisation and methods, methodology
+(data, missing values, imbalance, outliers, split, hyperparameters), results
+(metrics, overfitting, comparison with the baseline), discussion and
+conclusion. Use only what is in our notebooks and in results/metrics/*.csv:
+every number must come from these files, with its 95% bootstrap interval,
+and if a number is missing write \todo{} instead of a value. Cite only keys
+that already exist in report/references.bib and never add a reference.
+Do not say a model is better than another when the paired bootstrap
+interval contains 0. Keep the results with the flags and the binary task in
+separate subsections. Use booktabs tables and the figures of
+results/figures/, and make sure it compiles with pdflatex and bibtex.
+```
+
+**Rules behind this prompt:**
+
+- The AI only handles the LaTeX form. It must not create content: no new
+  numbers, no new references, no conclusion that is not in the notebooks.
+- References are restricted to `references.bib`, because an AI can invent
+  articles that look real.
+- Every claim of the form "model A is better than model B" must be backed by
+  the paired bootstrap of `compare()`.
+
+**What we checked / kept:**
+
+- Every number of the PDF compared with the CSV files
+- Every `\cite{}` checked in `references.bib`, and every reference checked on
+  Google Scholar or by its DOI.
+- `\todo{}` left by the AI and how we filled them
+- Paragraphs rewritten by us
+- Compilation with pdflatex and bibtex without errors.
 
 ---
