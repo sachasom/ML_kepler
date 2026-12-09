@@ -1,42 +1,344 @@
 \documentclass[11pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
 \usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{amsmath}
-\usepackage{hyperref}
+\usepackage{caption}
+\usepackage[numbers]{natbib}
+\usepackage[hidelinks]{hyperref}
 \graphicspath{{figures/}}
 
+\newcommand{\col}[1]{\texttt{#1}}
+\newcommand{\ci}[2]{[#1,\,#2]}
+
 \title{Planet or Not? Classifying Kepler Objects of Interest with Machine Learning}
-\author{Edgar Merceron \and Nils Demougeot \and Sacha Sommier}
-\date{\today}
+\author{Edgar Merceron \and Nils Demougeot \and Sacha Sommier\\[4pt]
+\small ESILV, Machine Learning project 2026, group DIA-3}
+\date{December 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-% TODO
+Every periodic dip in brightness found by the Kepler telescope becomes a Kepler Object of Interest (KOI), and astronomers then have to decide whether it is a planet. We trained models to predict the NASA disposition of a KOI (confirmed planet, candidate or false positive) from 13 physical measurements of the transit and its host star, without the vetting flags and scores that NASA derives from its own decision. After a logistic regression baseline we tried an automatic search over six model families, tuned tree ensembles, voting and stacking, and a multi-layer perceptron. All the versions after the baseline end up within 0.01 of each other in cross-validation, and we kept a histogram gradient boosting model for its stability. On the test set, used once, it reaches a macro-F1 of 0.743 \ci{0.718}{0.767}, against 0.663 for the baseline, a paired gain of +0.079 \ci{0.053}{0.105}. Confirmed planets and false positives are separated well. Candidates are not: only half of them are recognised, which matches the fact that NASA itself has not decided on them yet.
 \end{abstract}
 
+% ---------------------------------------------------------------
 \section{Business Scope}
+
+During its main mission (2009--2013), the Kepler space telescope watched about 150{,}000 stars in a single field of view and looked for small, regular drops in their brightness. Such a drop can be a planet passing in front of its star, but many other things produce the same signal: two stars eclipsing each other, a brighter background star blended with the target, or instrument noise. Each promising signal is listed as a Kepler Object of Interest, and someone then has to work out what it really is. This vetting is slow, and confirming a planet often needs extra observations with other telescopes, which cost observing time.
+
+NASA gives every KOI a disposition: CONFIRMED (it is a planet), FALSE POSITIVE (the signal comes from something else) or CANDIDATE (nobody has been able to decide yet). Our question was the following. Using only what was measured about a KOI and its star, how well can a model tell real planets from false positives, and which measurements weigh the most in that decision? A model of this kind would not replace the vetting, but it could help decide which candidates deserve a follow-up first.
+
+We set three objectives at the start of the project: build a clean and reproducible baseline, compare it with stronger models, and gain at least 0.05 of macro-F1 over the baseline on the test set. We also wanted to check that the measurements used by the final model make physical sense. From the start we expected the CANDIDATE class to be the hard part, since it is made of the objects that experts could not settle.
+
+% ---------------------------------------------------------------
 \section{Problem Formalisation and Methods}
+
+Each KOI $i$ is described by a vector $x_i \in \mathbb{R}^{13}$ of physical measurements (Section~\ref{sec:data}) and has a label $y_i \in \{\text{CONFIRMED}, \text{CANDIDATE}, \text{FALSE POSITIVE}\}$. We look for a function $f$ that predicts $y$ from $x$, together with a probability for each class. This is a supervised, three-class classification problem.
+
+The classes are imbalanced (52.5\% of false positives), so accuracy would be misleading: a model that always answers FALSE POSITIVE already gets 52.5\%. Our main metric is the macro-F1, the plain average of the F1 score of the three classes,
+\[
+\text{macro-F1} = \frac{1}{3}\sum_{c=1}^{3} \frac{2\,P_c R_c}{P_c + R_c},
+\]
+where $P_c$ and $R_c$ are the precision and the recall of class $c$. Each class counts the same, so a model cannot hide a poor result on the candidates behind the large false positive class. We also report the balanced accuracy (the mean recall over the classes) and the confusion matrix.
+
+Two side versions are reported separately and never mixed with the main result. The first one adds the four false positive flags of NASA (Section~\ref{sec:data}). The second one is a binary task, CONFIRMED against FALSE POSITIVE, which measures how much of the difficulty comes from the candidates.
+
 \subsection{Algorithm Description}
+
+\paragraph{Baseline: logistic regression.} The multinomial logistic regression computes one linear score $w_c^\top x + b_c$ per class and turns the three scores into probabilities with the softmax function. The weights are fitted by minimising the log-loss plus an L2 penalty whose strength is set by the inverse parameter $C$. We chose it as a baseline because it trains in a fraction of a second, its coefficients can be read once the features are scaled, and it gives a clear reference: if a more complex model cannot beat it clearly, the extra complexity is not worth it.
+
+\paragraph{Final model: histogram gradient boosting.} Gradient boosting \citep{friedman2001greedy} builds an additive model $F(x) = \sum_{m=1}^{M} \eta\, h_m(x)$, where each $h_m$ is a small regression tree. At step $m$, the new tree is fitted to the negative gradient of the log-loss of the current model, so that it corrects the errors left by the previous trees. With three classes, one tree per class is added at each step and a softmax turns the three sums into probabilities. The learning rate $\eta$ shrinks the contribution of each tree, so that many small steps are taken instead of a few large ones.
+
+The scikit-learn implementation we used, \col{HistGradientBoostingClassifier} \citep{pedregosa2011scikit}, follows the ideas of LightGBM \citep{ke2017lightgbm}. Each feature is first cut into at most 255 bins, and splits are searched on these bins rather than on every distinct value, which makes training fast. Trees grow leaf by leaf, and their size is limited by the maximum number of leaves, the maximum depth and the minimum number of rows per leaf. An L2 penalty shrinks the values of the leaves, and \col{max\_features} makes each split look at a random share of the features. With early stopping, 10\% of the training rows are held out and the training stops once the loss on these rows has not improved for 20 iterations. The number of iterations is then chosen by the data rather than fixed in advance.
+
+\paragraph{Other models compared.} The automatic search of the first version (v0.1) also tried k-nearest neighbours, an SVM with an RBF kernel, a decision tree and a random forest. Version v0.3 combines gradient boosting, random forest and SVM, either by averaging their probabilities (soft voting) or by training a logistic regression on them (stacking, with an internal 5-fold CV so that the meta-model never learns from predictions on its own training rows).
+
+\paragraph{Model from outside the course: multi-layer perceptron.} For v0.4 we chose a multi-layer perceptron (MLP), the simplest neural network for tabular data. Each hidden neuron computes a weighted sum of the previous layer and applies the ReLU function $\max(0, z)$, which lets the network learn non-linear boundaries. A softmax output layer gives the three probabilities. The weights are trained with the Adam optimiser on mini-batches, by minimising the log-loss plus an L2 penalty \col{alpha}. Two papers guided this choice. \citet{gorishniy2021revisiting} found that a well-tuned plain MLP is a strong baseline that many deep learning papers left out. \citet{grinsztajn2022tree} compared models on 45 tabular datasets and found that tree ensembles stay ahead on medium-sized data of around 10{,}000 rows, which is our case. Before running the search, our hypothesis was therefore that the MLP would beat the baseline but not gradient boosting.
+
 \subsection{Limitations}
+
+The logistic regression can only draw linear boundaries in the space of the (log-transformed) features, so we expected it to underfit. Gradient boosting has the opposite problem. With enough trees it can memorise the training set, so it needs regularisation and its many settings have to be tuned together. Its predictions cannot be read directly, and we rely on permutation importance to see which features it uses. Its splits are parallel to the axes, so information shared by correlated features is split between them in an arbitrary way. We did not check whether its probabilities are well calibrated, so we only use them to rank KOIs, not as exact probabilities.
+
+The MLP has its own limits in our setting. \col{MLPClassifier} has no class weights in scikit-learn 1.6.1, its early stopping option fails with string labels in that version (we searched the number of epochs instead), and its result depends on the random initial weights. Its weights cannot be interpreted.
+
+Some limits come from the data rather than the models. The CANDIDATE labels are, by definition, undecided. Some of these objects will later become planets and others false positives, so part of the errors on this class is label noise and its F1 has an unknown ceiling. The table also only contains signals that the Kepler pipeline flagged, in one version of the archive, so our results do not say anything about other telescopes such as TESS.
+
+% ---------------------------------------------------------------
 \section{Methodology}
+
 \subsection{Data Description and Exploration}
+\label{sec:data}
+
+We used the cumulative KOI table of the NASA Exoplanet Archive, as published on Kaggle \citep{nasa_kaggle}, with the column definitions of the archive \citep{nasa_columns}. The file has 9{,}564 rows, one per KOI, coming from 8{,}214 stars, and 50 columns. There is no duplicate. The documentation lists a fourth class, NOT DISPOSITIONED, but no row of our file has it. The class counts are 5{,}023 false positives (52.5\%), 2{,}293 confirmed planets (24.0\%) and 2{,}248 candidates (23.5\%).
+
+To make sure that no decision depends on the rows used for evaluation, the data was split first, and the whole exploration used the training set only (6{,}694 rows). The only exceptions are checks that never look at the target, such as duplicates and the number of KOIs per star.
+
+\paragraph{Columns that give the answer away.} Three columns are filled in by NASA during or after the classification. \col{koi\_pdisposition} separates candidates from false positives without a single error, \col{koi\_score} is the output of NASA's own vetting program, and \col{kepler\_name} is only filled for confirmed planets (plus one other row). All three were removed, together with the identifiers. The four flags \col{koi\_fpflag\_*} are the results of NASA's vetting tests: 97.7\% of the false positives of the training set have at least one flag set, against 1.5\% of the candidates and 2.2\% of the confirmed planets. They are so close to the answer that our main version leaves them out, and they are only used in the side version with flags.
+
+\paragraph{Columns removed for other reasons.} The 22 uncertainty columns (\col{\_err1}, \col{\_err2}) were removed. Two of them are empty, and for the others the error follows the value closely (for example a Spearman correlation of 0.83 between \col{koi\_prad} and its upper error). \col{koi\_insol} has a Spearman correlation of 1.00 with \col{koi\_teq}, since both are computed from the same stellar quantities, and we kept the less skewed \col{koi\_teq}. The date of the first transit, \col{koi\_time0bk}, correlates with the period only because a longer period gives a later first transit, so it says nothing about the object. \col{koi\_tce\_delivname} tells which release of the pipeline produced the signal: 1{,}595 of the 1{,}605 confirmed planets of the training set come from the last release. This reflects the history of the catalogue and could be used as a shortcut that would not hold on new data, so it was dropped. The sky position (\col{ra}, \col{dec}) had the same median in every class and was dropped too.
+
+\paragraph{New feature.} 938 stars have more than one KOI. In the training set, a KOI alone on its star is a false positive 63\% of the time, while a KOI on a star with three KOIs is confirmed 73\% of the time. This matches a known result: false positive scenarios rarely produce several periodic signals on the same star, so systems with several candidates are mostly real \citep{lissauer2012multis}. We added \col{n\_koi\_on\_star}, the number of KOIs on the same star. It only counts rows and never uses the labels of other KOIs, so it does not leak the target.
+
+Table~\ref{tab:features} lists the 13 inputs we kept. Without the flags, the EDA already showed the main pattern. False positives have a much larger median radius (8.0 Earth radii against about 2 for the two other classes), more grazing transits and higher temperatures. Candidates and confirmed planets look alike, except for the strength of the signal: the median signal-to-noise ratio is 12.4 for candidates and 31.1 for confirmed planets.
+
+\begin{table}[t]
+\centering
+\caption{The 13 inputs of the main version. Nine of them get a $\log(1+x)$ transform.}
+\label{tab:features}
+\small
+\begin{tabular}{lll}
+\toprule
+Group & Features & Transform \\
+\midrule
+Transit & \col{koi\_period}, \col{koi\_duration}, \col{koi\_depth}, \col{koi\_model\_snr}, \col{koi\_impact} & log1p \\
+Planet & \col{koi\_prad}, \col{koi\_teq} & log1p \\
+Host star & \col{koi\_srad} & log1p \\
+Host star & \col{koi\_steff}, \col{koi\_slogg}, \col{koi\_kepmag} & none \\
+Detection & \col{koi\_tce\_plnt\_num} & none \\
+Detection & \col{n\_koi\_on\_star} (added) & log1p \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \subsubsection{Missing Values}
+
+Missing values are rare (at most 4\% in each column we kept) but they are not random. In the training set they come in three groups. For 269 KOIs (4.0\%), the eight columns of the transit fit (depth, signal-to-noise ratio, impact, radius, temperature and the three stellar parameters) are all missing together: NASA could not fit the transit. For 251 KOIs (3.7\%), \col{koi\_tce\_plnt\_num} is missing because no detection event is attached to them. \col{koi\_kepmag} is missing on a single row.
+
+Being missing is itself information. Among the KOIs without a fit, 85.5\% are false positives, 14.5\% are candidates and none is a confirmed planet. Plain imputation would make these KOIs look ordinary, so we compared four strategies with the logistic regression and the same five folds: median imputation alone, median with one indicator per incomplete column (ten indicators), median with two indicators (``no fit'' and ``no TCE''), and KNN imputation. Their CV macro-F1 scores are 0.647, 0.656, 0.656 and 0.647. The gain of the indicators is small, but they win on all five folds. The two indicators carry the same information as the ten, and KNN does not beat the median.
+
+We kept median imputation with the two indicators. The median rather than the mean because the columns are very skewed. The baseline keeps median imputation alone, as written in our specification, so that it stays a fixed reference. For the other models, whether to add the indicators was one of the settings of the search.
+
 \subsubsection{Imbalanced Data}
+
+The imbalance is moderate, about two false positives for each confirmed planet or candidate, and the same in every split. We did not resample the data (with SMOTE, for example). Instead we used a metric that is not fooled by the imbalance, stratified the split and the folds, and let the search choose between \col{class\_weight=None} and \col{"balanced"} for every model that supports it. The logistic regression gains 0.03 to 0.06 of macro-F1 with balanced weights. The final gradient boosting model was tuned without them, and Section~\ref{sec:overfit} shows what this changes for the candidates.
+
 \subsubsection{Outliers}
+
+Several measurements cover many orders of magnitude. The period has a median of 9.7 days and a maximum of about 130{,}000 days, and the planet radius a median of 2.4 Earth radii and a maximum of 200{,}346. On the raw scale, the 1.5\,IQR rule flags 9 to 20\% of the rows as outliers (Figure~\ref{fig:log}). After a log transform most distributions look close to a bell shape, and the share of outliers falls to almost nothing for the period (0\%), the radius (0.6\%) and the insolation (0.5\%).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{01_raw_vs_log.png}
+\caption{Four skewed columns of the training set, on the raw scale (top) and on a log scale (bottom).}
+\label{fig:log}
+\end{figure}
+
+We did not remove any of them, because the extreme values are informative rather than wrong. KOIs larger than 30 Earth radii are 94.8\% false positives (1{,}177 rows), transits deeper than 100{,}000 ppm 99.4\% (482 rows), and grazing transits with an impact above 1 are 90.4\% false positives. These are mostly eclipsing binaries or blended signals, which is exactly what the model has to recognise. A radius of 200{,}346 Earth radii is physically impossible for a planet, but it comes from a fit that assumed a planet where there was none, so it is still a correct sign of a false positive. We applied $\log(1+x)$ to the nine skewed columns, which also works for the few exact zeros.
+
 \subsection{Data Splitting for Train/Test}
+
+The data is split once, with a fixed seed (42), into 70\% for training (6{,}694 rows), 15\% for validation (1{,}435) and 15\% for testing (1{,}435). The split is stratified on the target, and the three parts have exactly the same class mix. It is done in two steps: 15\% for the test set first, then $0.15/0.85$ of the rest for validation.
+
+Each set has its own role. All the settings are chosen by stratified 5-fold cross-validation on the training set. The validation set is only used to check the chosen settings and to compare versions. The test set was used once, at the very end, after the final model and the whole evaluation plan had been fixed.
+
+Imputation, log transform, scaling and feature selection are steps of a scikit-learn \col{Pipeline}, together with the model. They are therefore fitted on the training folds only, and fitted again inside each fold during cross-validation, so no statistic of the scored rows reaches the model.
+
+KOIs of the same star share the same stellar values, and 20\% of the validation KOIs have a KOI of the same star in the training set. To check whether this inflates the scores, we compared normal stratified folds with folds grouped by star (\col{StratifiedGroupKFold}). The logistic regression gets 0.647 and 0.649, and the final gradient boosting model 0.733 and 0.728. Both differences are below the variation between folds, so we kept the plain stratified split.
+
 \subsection{Algorithm Implementation and Hyperparameters}
+
+All models were built with scikit-learn 1.6.1 \citep{pedregosa2011scikit}, and every random step uses the same seed. The code shared by the notebooks (loading, split, preprocessing, model definitions and evaluation) lives in a small \col{src} package, so that every notebook uses exactly the same split and pipeline. The work went through five versions.
+
+\paragraph{Baseline.} For the logistic regression we searched $C \in \{0.01, 0.1, 1, 10, 100\}$ and the class weights by grid search. $C = 1$ with balanced weights gives the best CV score, and larger values do not change it. The training score is only 0.003 above the CV score.
+
+\paragraph{v0.1, automatic search.} \col{RandomizedSearchCV} tried 15 random settings for each of the six families, with 5-fold CV. Two preprocessing choices were searched at the same time: the missing-value indicators, and the number of features kept by an ANOVA filter (6, 9 or all 13). Every model kept all 13 features. Gradient boosting came first (CV 0.730) and random forest second (0.723), but both had a large gap between the training score and the CV score (0.133 and 0.166).
+
+\paragraph{v0.2, tuned tree ensembles.} We tuned the two best families again with 40 settings each and added settings that limit overfitting: early stopping, \col{max\_depth}, \col{max\_features} and a wider range of L2 penalty for gradient boosting, and \col{max\_samples} with 500 trees for the random forest. We also tested the three feature selection families of the course (an ANOVA filter, a forward wrapper and an L1-penalised embedded method), each fitted inside the folds. No selection beat the full set. On the validation set, keeping 11 features cost gradient boosting $-0.017$ \ci{-0.031}{-0.004}, so the 13 features stayed.
+
+\paragraph{v0.3, ensembles, and v0.4, MLP.} Soft voting and stacking combine the three best models of v0.1 and v0.2. The MLP was tuned with 40 random settings over the layer sizes, \col{alpha}, the learning rate, the batch size and the number of epochs (50 to 400). The best one has two hidden layers of 128 and 64 neurons, $\alpha = 0.043$, batches of 256 rows and 50 epochs.
+
+The settings of the final model are given in Table~\ref{tab:settings}. The chosen trees are small and strongly regularised (at most 15 leaves, at least 84 rows per leaf), and early stopping ended the training after 192 iterations.
+
+\begin{table}[t]
+\centering
+\caption{Settings of the final model, gradient boosting v0.2, chosen by 5-fold CV on the training set.}
+\label{tab:settings}
+\small
+\begin{tabular}{ll}
+\toprule
+Setting & Value \\
+\midrule
+\col{learning\_rate} & 0.039 \\
+\col{max\_leaf\_nodes} / \col{max\_depth} & 15 / 8 \\
+\col{min\_samples\_leaf} & 84 \\
+\col{l2\_regularization} & 0.0026 \\
+\col{max\_features} & 0.75 \\
+early stopping & 10\% of the rows held out, stop after 20 rounds, at most 1000 trees \\
+iterations kept (one tree per class each) & 192 (221 when refitted on training + validation) \\
+\col{class\_weight} & None \\
+missing-value indicators & yes (``no fit'', ``no TCE'') \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------
 \section{Results}
+
 \subsection{Metrics}
+
+Besides the macro-F1 and the balanced accuracy, every score on the validation or the test set comes with a 95\% confidence interval. We draw the 1{,}435 rows with replacement 2{,}000 times, compute the metric on each draw and keep the 2.5 and 97.5 percentiles \citep{efron1993bootstrap}. With 1{,}435 rows, a single macro-F1 is only known to about $\pm 0.025$.
+
+To compare two models, we do not compare their two intervals. Both models are scored on the same rows, so most of the noise is shared. We use a paired bootstrap instead: on each draw we compute the difference between the two models, and report the 95\% interval of these differences. A difference is called real when its interval does not contain zero.
+
 \subsection{Overfitting, Underfitting and Imbalance}
+\label{sec:overfit}
+
+Table~\ref{tab:versions} gathers every version without the flags. The baseline has almost no gap between its training and CV scores (0.003). It does not overfit, but it stays far below the other models, so a linear model underfits this problem. In v0.1 the tree ensembles already gained about 0.08 of CV macro-F1 over it, and the SVM about 0.05.
+
+The tree ensembles of v0.1 had the opposite problem. Figure~\ref{fig:overfit} shows the 40 settings tried for each family in v0.2. For the random forest, the settings that overfit less also have a lower CV score. For gradient boosting, almost all settings reach the same CV score while their training score varies a lot, so we could take a less overfitting one at no cost. Gradient boosting v0.2 has the same score as v0.1 (paired difference $+0.003$ \ci{-0.011}{0.017} on validation) but its gap falls from 0.133 to 0.087. The MLP has the smallest gap of the non-linear models (0.054), mostly because it stops after 50 epochs.
+
+\begin{table}[t]
+\centering
+\caption{All versions without the flags. CV: mean and standard deviation over 5 folds on the training set. Gap: training score minus CV score. Validation: macro-F1 on 1{,}435 rows with its 95\% bootstrap interval.}
+\label{tab:versions}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Model & CV macro-F1 & Gap & Validation macro-F1 & Balanced acc. \\
+\midrule
+Logistic regression (baseline) & 0.647 $\pm$ 0.010 & 0.003 & 0.627 \ci{0.601}{0.652} & 0.654 \\
+Gradient boosting v0.1 & 0.730 $\pm$ 0.011 & 0.133 & 0.720 \ci{0.695}{0.744} & 0.723 \\
+Random forest v0.2 & 0.725 $\pm$ 0.010 & 0.192 & 0.714 \ci{0.689}{0.737} & 0.724 \\
+\textbf{Gradient boosting v0.2} & 0.733 $\pm$ 0.012 & 0.087 & 0.723 \ci{0.698}{0.748} & 0.728 \\
+Soft voting v0.3 & 0.734 $\pm$ 0.011 & 0.112 & 0.728 \ci{0.704}{0.752} & 0.733 \\
+Stacking v0.3 & 0.732 $\pm$ 0.012 & 0.114 & 0.718 \ci{0.694}{0.742} & 0.730 \\
+MLP v0.4 & 0.734 $\pm$ 0.019 & 0.054 & 0.725 \ci{0.702}{0.749} & 0.725 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{05_train_vs_cv.png}
+\caption{Training score against CV score for the 40 settings of each v0.2 search. Points far above the diagonal overfit.}
+\label{fig:overfit}
+\end{figure}
+
+Every model scores a little lower on the validation set than in CV. One could suspect that trying many settings on the same folds made the CV scores optimistic, but the baseline, with only ten settings tried, shows the same drop. Most of it probably comes from the validation rows themselves.
+
+On imbalance, the two models make a different trade-off on the candidates. The baseline uses balanced weights and predicts CANDIDATE often: on the test set it finds 69\% of the candidates, but only 43\% of its CANDIDATE predictions are right. Gradient boosting, tuned without class weights, finds 48\% of them with a precision of 61\%. Their F1 on this class is about the same (0.53 and 0.54).
+
 \subsection{Evaluation and Comparison with the Baseline}
+
+\paragraph{Choice of the final model.} After v0.1 the score stopped moving. All versions are within 0.009 of each other in CV, less than one fold standard deviation, and Figure~\ref{fig:versions} shows how much their validation intervals overlap. The paired comparisons confirm it. Against gradient boosting v0.2, soft voting gains $+0.005$ \ci{-0.007}{0.017}, stacking $-0.005$ \ci{-0.019}{0.010} and the MLP $+0.002$ \ci{-0.018}{0.022}. The ensembles do not help because their members make mostly the same mistakes: gradient boosting and random forest agree on 91\% of the validation rows.
+
+With no winner on the score, we chose between the two best single models on stability. The MLP is slightly higher on average over five seeds in CV (0.733 against 0.729), but its fold standard deviation is larger (0.019 against 0.012) and its validation score moves twice as much with the seed (from 0.710 to 0.735). We kept gradient boosting v0.2. A first version of our choice used a fixed rule that ended with the smallest train/CV gap. It picked the MLP, only because of that last step, and we dropped it since the small gap of the MLP mostly comes from stopping at 50 epochs. The MLP result is still interesting in itself: we expected it to be worse than the trees \citep{grinsztajn2022tree}, and on our data it is tied with them, which agrees with \citet{gorishniy2021revisiting}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{10_all_versions.png}
+\caption{CV mean (cross) and validation macro-F1 with its 95\% bootstrap interval (dot and bar) for every version without the flags.}
+\label{fig:versions}
+\end{figure}
+
+\paragraph{Test set.} The evaluation plan was written down before the test set was opened, and nothing was changed afterwards. The final model and the baseline were refitted on the training and validation sets together (8{,}129 rows) with their own settings, then scored once on the 1{,}435 test rows. Table~\ref{tab:test} gives the results.
+
+\begin{table}[t]
+\centering
+\caption{Test set (1{,}435 rows, used once). 95\% bootstrap intervals in brackets.}
+\label{tab:test}
+\small
+\begin{tabular}{lcc}
+\toprule
+Model & Macro-F1 & Balanced accuracy \\
+\midrule
+Logistic regression (baseline) & 0.663 \ci{0.638}{0.687} & 0.689 \ci{0.663}{0.714} \\
+Gradient boosting v0.2 & \textbf{0.743} \ci{0.718}{0.767} & \textbf{0.741} \ci{0.717}{0.763} \\
+\midrule
+Paired gain over the baseline & +0.079 \ci{0.053}{0.105} & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The gain over the baseline is +0.079, and the gradient boosting model is better on all 2{,}000 paired draws. Even the lower bound of the interval is above the +0.05 we had set as a goal, so the objective is reached. Both models score a little higher than on the validation set. They were fitted on more rows, and the test rows may be slightly easier, since the baseline gains even more. In any case the test score is not below the CV score, so we see no sign that our choices on the validation set made the results optimistic. Refitting the final model with five other seeds gives test scores between 0.733 and 0.747, a spread smaller than the bootstrap interval of one score.
+
+\begin{table}[t]
+\centering
+\caption{Precision, recall and F1 per class on the test set.}
+\label{tab:perclass}
+\small
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{Logistic regression} & \multicolumn{3}{c}{Gradient boosting v0.2} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Class & Precision & Recall & F1 & Precision & Recall & F1 \\
+\midrule
+CANDIDATE (337) & 0.432 & 0.685 & 0.530 & 0.608 & 0.484 & 0.539 \\
+CONFIRMED (344) & 0.714 & 0.767 & 0.739 & 0.813 & 0.849 & 0.831 \\
+FALSE POSITIVE (754) & 0.874 & 0.614 & 0.721 & 0.830 & 0.890 & 0.859 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:perclass} shows where the gain comes from. It is almost entirely on the two decided classes: the F1 of the confirmed planets goes from 0.739 to 0.831 and that of the false positives from 0.721 to 0.859. On the candidates the two models are tied. The confusion matrix (Figure~\ref{fig:confusion}) shows that confirmed planets and false positives are rarely mixed up with each other (4\% and 2\%). Most errors involve the candidates: 36\% of them are predicted FALSE POSITIVE and 15\% CONFIRMED.
+
+\begin{figure}[t]
+\centering
+\begin{minipage}{0.47\linewidth}
+\centering
+\includegraphics[width=\linewidth]{04_confusion_test.png}
+\caption{Confusion matrix of the final model on the test set, normalised by row.}
+\label{fig:confusion}
+\end{minipage}\hfill
+\begin{minipage}{0.5\linewidth}
+\centering
+\includegraphics[width=\linewidth]{04_permutation_importance_test.png}
+\caption{Drop of the test macro-F1 when each feature is shuffled (10 repeats).}
+\label{fig:importance}
+\end{minipage}
+\end{figure}
+
+\paragraph{Which measurements drive the predictions?} We measured permutation importance on the test set: each feature is shuffled ten times and we record the drop of the macro-F1 (Figure~\ref{fig:importance}). The signal-to-noise ratio comes first (drop of 0.18), then the planet radius (0.10), the period and the duration. The order is the same as on the validation set, and it makes physical sense. Candidates are mostly weak signals, so the signal-to-noise ratio is what separates them from confirmed planets, and very large ``planets'' are usually eclipsing binaries. The stellar parameters, the magnitude and \col{koi\_tce\_plnt\_num} have almost no effect. Correlated features share their importance, so the groups (strength of the signal, size of the object, orbit) are more reliable than the exact order. The MLP, for example, relies much more on the temperature, which is strongly correlated with the period.
+
+\paragraph{Side versions.} With the four NASA flags, the gradient boosting model tuned with them in v0.2 reaches a test macro-F1 of 0.882 \ci{0.862}{0.901}, about 0.14 above the main version. This shows how close the flags are to the answer, and why they stay out of the main result. On the binary task, without the candidates, the macro-F1 is 0.938 \ci{0.922}{0.953} and the ROC-AUC 0.987. On the validation set we also checked that the three-class model separates planets from false positives as well as a binary model when its CANDIDATE output is ignored (0.912 against 0.909). Training with the candidates does not hurt the rest of the problem. The difficulty is the CANDIDATE class itself.
+
+\paragraph{Comparison with published work.} Scores are only comparable for the same task, so Table~\ref{tab:sota} notes the classes and the inputs of each study. \citet{marindiaz2025fasxai} is the only work we found with the same three classes and without the flags. Its XGBoost model gets a macro-F1 of 0.69 and a CANDIDATE F1 of 0.51, the same weak point as ours. We cannot claim to do better: their inputs come from another table, their labels from a newer version of the archive (with fewer candidates left), and they used a single split grouped by star. The two other studies solve the binary task. With the six inputs of \citet{kopparapu2026instrument}, our binary model reached a validation ROC-AUC of 0.955, close to their 0.96. \citet{sturrock2019pipeline} kept the flags and report scores close to 0.98, labelled as training metrics, which is in line with our 0.99 for the binary task with flags on the validation set.
+
+\begin{table}[t]
+\centering
+\caption{Our results next to published work on the Kepler KOI table.}
+\label{tab:sota}
+\small
+\begin{tabular}{lcccl}
+\toprule
+Work & Classes & Flags & Evaluated on & Score \\
+\midrule
+\citet{marindiaz2025fasxai}, XGBoost & 3 & no & test split & macro-F1 0.69 \\
+Ours, gradient boosting v0.2 & 3 & no & test set & macro-F1 0.743 \\
+Ours, with the flags & 3 & yes & test set & macro-F1 0.882 \\
+\citet{kopparapu2026instrument}, LightGBM & 2 & no & 20 random splits & ROC-AUC 0.96 \\
+Ours, binary & 2 & no & test set & ROC-AUC 0.987 \\
+\citet{sturrock2019pipeline}, random forest & 2 & yes & training data & F1 0.984 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------
 \section{Discussion and Conclusion}
 
-\bibliographystyle{plain}
-% \bibliography{references}
+Back to our question. Using only the measurements of a KOI and its star, a gradient boosting model separates confirmed planets from false positives well: their F1 scores are 0.83 and 0.86 on the test set, and 0.94 for the binary task. The decision rests mostly on the strength of the signal, the size of the object and its orbit, which is what an astronomer would look at first. The model beats the logistic regression by +0.079 of macro-F1 \ci{0.053}{0.105}, above the goal we had set.
+
+The model fails on the candidates, and we think this failure is the most important result of the project. Only half of them are recognised, and a third are predicted false positives. Several things point to a limit of the data rather than of the model. Every model family, from a single tree to a neural network, gets about the same score and makes mostly the same mistakes. Tuning, feature selection and ensembles did not change the CANDIDATE F1. Candidates are, by definition, objects that NASA could not decide on, so they look like one of the two other classes, and some of their labels will change. Since v0.1, our gains came from less overfitting rather than from a higher score.
+
+We see three failure modes that a user of this model should know about.
+\begin{itemize}
+\item A real planet among the candidates can be classified as a false positive. Since 36\% of the candidates are predicted FALSE POSITIVE, the model should rank candidates for a follow-up, not discard them.
+\item KOIs without a transit fit are always predicted FALSE POSITIVE. Without the fit columns the model only has the ``no fit'' indicator, the period and the duration, and it falls back on the majority class of this group. On the test set all 53 of them were predicted false positives. This was right for 41 of them, but wrong for 11 candidates and for one confirmed planet, the first confirmed planet without a fit that we saw in the whole project.
+\item The model only knows one version of the Kepler archive. Labels change as new observations come in, and the inputs depend on how the Kepler pipeline measured the signal. We did not test it on a later release or on another telescope, and we would not trust it there without checking.
+\end{itemize}
+
+There are also limits to our evaluation. The validation set was used to compare many versions, so its scores are slightly optimistic, which is why the test set was kept for one final measure. The bootstrap intervals only reflect the sampling of the evaluation rows, not the variation of the training set, which we only checked through five seeds. We did not check the calibration of the probabilities.
+
+If we had more time, two directions look more promising than more tuning. The first is to score the current candidates with the binary model and compare with a later release of the archive, where some of them have been decided. This would tell us whether our ranking is useful in practice. The second is to use richer inputs, such as the light curves themselves, since our results suggest that the 13 summary measurements are the limit, not the model.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
 
 \end{document}
