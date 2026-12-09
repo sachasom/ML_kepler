@@ -1,0 +1,2 @@
+model A,model B,diff_macro_f1,diff_low,diff_high,share_b_not_better
+logreg baseline,gradient boosting v0.2,0.079,0.053,0.105,0.0

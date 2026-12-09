@@ -1,0 +1,14 @@
+feature,test_drop,test_std,validation_drop
+koi_model_snr,0.1804,0.0116,0.1561
+koi_prad,0.1025,0.0064,0.0878
+koi_period,0.0742,0.0084,0.0778
+koi_duration,0.0681,0.0079,0.054
+koi_depth,0.0372,0.0034,0.024
+koi_impact,0.0308,0.0064,0.0252
+n_koi_on_star,0.0178,0.0038,0.0239
+koi_steff,0.016,0.0031,0.0113
+koi_teq,0.0158,0.0043,0.0168
+koi_srad,0.0055,0.0023,-0.0014
+koi_slogg,0.0051,0.004,0.0057
+koi_kepmag,-0.0016,0.0035,0.0139
+koi_tce_plnt_num,-0.0022,0.0032,0.002
