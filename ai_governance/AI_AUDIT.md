@@ -524,11 +524,14 @@ reasons.
    no usable early stopping with string labels in scikit-learn 1.6.1, see
    `neural_network()` in `src/models.py`). It fits the training set less, but
    its CV score is not higher (0.734 against 0.733).
-3. The rule ignored stability, although the numbers were in notebook 09: the
-   MLP has the largest fold standard deviation (0.019 against 0.012) and its
-   validation score depends more on the seed (0.710 to 0.735 over 5 seeds,
-   against 0.711 to 0.724). Both models were tied on validation: paired
-   difference +0.002 [-0.018, 0.022].
+3. The rule ignored stability, although the numbers were in notebook 09. On
+   average over 5 seeds the MLP is slightly higher (CV 0.733 against 0.729,
+   validation 0.723 against 0.719), and both models move the same in CV from
+   one seed to another (std 0.002). But the MLP has the largest fold standard
+   deviation (0.019 against 0.012), and its validation score depends twice as
+   much on the seed (0.710 to 0.735, std 0.010, against 0.711 to 0.724, std
+   0.005). Both models were tied on validation: paired difference +0.002
+   [-0.018, 0.022].
 
 The AI wrote a rule that looked objective and then defended applying it
 "as written", without checking whether each criterion measured what it
@@ -536,11 +539,13 @@ claimed to measure.
 
 **Fix:** section 2 of notebook 10 was rewritten. Since the scores cannot pick
 a winner, the choice is argued on stability and simplicity. Gradient boosting
-v0.2 is kept because it is more stable across folds and seeds, it is not
-worse in CV or on validation, tree ensembles are known to do well on tabular
-data of this size (Grinsztajn et al., 2022), and it is the model tuned with
-the flags, so the main result and the result with flags in notebook 04 come
-from the same model. The first rule and why it was dropped are kept in the
+v0.2 is kept because it is more stable across folds and, on the validation
+set, across seeds, the MLP is only slightly higher on average (much less than
+the fold standard deviation), tree ensembles are known to do well on tabular
+data of this size (Grinsztajn et al., 2022), and gradient boosting was also
+tuned with the flags in notebook 05 (with its own settings), so the main
+result and the result with flags in notebook 04 come from the same family of
+model. The first rule and why it was dropped are kept in the
 notebook. The plan of notebook 04 and `results/metrics/10_final_settings.csv`
 were updated to the gradient boosting settings.
 
